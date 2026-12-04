@@ -1,46 +1,38 @@
-
-name: Build YTM Droid APK
-
+name: Build APK
 on:
-  workflow_dispatch:
   push:
-    paths:
-      - 'ytm-droid-1.2.0.zip'
-      - '.github/workflows/build-apk.yml'
-
+  workflow_dispatch:
 permissions:
-  contents: read
-
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Extract project ZIP
-        run: |
-          unzip -q ytm-droid-1.2.0.zip -d source
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Build APK
-        working-directory: source/ytm-android
+          java-version: 17
+      - name: Unzip project
         run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+          mkdir work
+          unzip -q "$(ls *.zip | head -n1)" -d work
+          DIR=$(dirname "$(find work -name gradlew | head -n1)")
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+          chmod +x "$DIR/gradlew"
+      - name: Build APK
+        run: |
+          cd "$PROJECT_DIR"
+          ./gradlew assembleDebug --stacktrace
+      - uses: actions/upload-artifact@v4
         with:
           name: ytm-droid-apk
-          path: source/ytm-android/app/build/outputs/apk/debug/*.apk
-          
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+      - name: Publish APK to Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ github.run_number }}.${{ github.run_attempt }}" \
+            "$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk" \
+            --title "YTM Droid #${{ github.run_number }}" \
+            --notes "Debug build. Open on your phone to install."
